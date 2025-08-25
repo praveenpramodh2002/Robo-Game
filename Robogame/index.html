@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Robot Jump Game with Loader</title>
+<style>
+    body {
+        margin: 0;
+        font-family: sans-serif;
+        background: linear-gradient(to bottom, #a8e0ff, #ffffff);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    /* ==================== LOADING SCREEN ==================== */
+    #loader {
+        position: fixed;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        background: #111;
+        color: white;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        animation: fadeIn 0.5s ease-in-out;
+    }
+
+    #loader img {
+        width: 250px;
+        height: auto;
+        border-radius: 10px;
+        animation: fadeSlide 1.5s infinite alternate;
+    }
+
+    #loader p {
+        margin-top: 20px;
+        font-size: 20px;
+        font-weight: bold;
+        letter-spacing: 2px;
+        animation: blink 1.5s infinite;
+    }
+
+    @keyframes fadeSlide {
+        from { opacity: 0.5; transform: scale(0.9); }
+        to { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes blink {
+        50% { opacity: 0.5; }
+    }
+
+    @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    .hidden {
+        opacity: 0;
+        transition: opacity 0.8s ease;
+        pointer-events: none;
+    }
+
+    /* ==================== GAME STYLES ==================== */
+    #game {
+        position: relative;
+        width: 100%;
+        max-width: 800px;
+        height: 300px;
+        background-color: #d6f5ff;
+        border-bottom: 4px solid #333;
+        overflow: hidden;
+        margin-top: 10px;
+    }
+
+    #robot {
+        position: absolute;
+        bottom: 20px;
+        left: 50px;
+        width: 50px;
+        height: 50px;
+        background: url('https://cdn-icons-png.flaticon.com/512/4712/4712100.png') no-repeat center/cover;
+    }
+
+    .obstacle {
+        position: absolute;
+        bottom: 20px;
+        width: 40px;
+        height: 40px;
+        background: url('https://cdn-icons-png.flaticon.com/512/360/360453.png') no-repeat center/cover;
+    }
+
+    .jump {
+        animation: jump 0.9s ease-out;
+    }
+
+    @keyframes jump {
+        0% { bottom: 20px; }
+        30% { bottom: 170px; }
+        60% { bottom: 170px; }
+        100% { bottom: 20px; }
+    }
+
+    #controls { margin-top: 10px; }
+    button { margin: 0 5px; padding: 8px 14px; font-size: 16px; cursor: pointer; }
+    #score { font-size: 20px; margin-top: 5px; }
+    #leaderboard {
+        margin-top: 15px;
+        background: #fff;
+        padding: 10px;
+        border: 2px solid #333;
+        max-width: 300px;
+    }
+    #leaderboard h3 { margin: 0 0 5px; }
+    #leaderboard ol { padding-left: 20px; margin: 0; }
+</style>
+</head>
+<body>
+
+<!-- ==================== LOADING SCREEN ==================== -->
+<div id="loader">
+    <img id="loaderImage" src="">
+    <p>Loading Game...</p>
+</div>
+
+<h1>🤖 Robot Jump Game</h1>
+<div>
+    <label>Player Name: <input type="text" id="playerName" placeholder="Enter your name"></label>
+</div>
+
+<div id="controls">
+    <button onclick="startGame()">Start Game</button>
+    <button onclick="togglePause()">Pause/Resume</button>
+    <button onclick="restartGame()">Restart</button>
+</div>
+
+<div id="score">Score: 0</div>
+<div id="game">
+    <div id="robot"></div>
+</div>
+
+<div id="leaderboard">
+    <h3>🏆 Leaderboard</h3>
+    <ol id="leaderboardList"></ol>
+</div>
+
+<!-- Sounds -->
+<audio id="jumpSound" src="https://actions.google.com/sounds/v1/cartoon/cartoon_boing.ogg"></audio>
+<audio id="bgMusic" src="https://www.bensound.com/bensound-music/bensound-funkyelement.mp3" loop></audio>
+
+<script>
+    const loader = document.getElementById("loader");
+    const loaderImage = document.getElementById("loaderImage");
+    const images = [
+        "image/catalyst.jpg",
+        "image/download.jpg",
+        "image/Zetanaut.jpg"
+    ];
+
+    let imgIndex = 0;
+    function cycleImages() {
+        loaderImage.src = images[imgIndex];
+        imgIndex = (imgIndex + 1) % images.length;
+    }
+    setInterval(cycleImages, 1500);
+    cycleImages();
+
+    window.addEventListener("load", () => {
+        setTimeout(() => {
+            loader.classList.add("hidden");
+        }, 1500);
+    });
+
+    const game = document.getElementById("game");
+    const robot = document.getElementById("robot");
+    const scoreDisplay = document.getElementById("score");
+    const jumpSound = document.getElementById("jumpSound");
+    const bgMusic = document.getElementById("bgMusic");
+    const playerNameInput = document.getElementById("playerName");
+
+    let score = 0, speed = 3, isJumping = false, gameOver = false, paused = true, started = false;
+
+    function jump() {
+        if (isJumping || gameOver || paused) return;
+        isJumping = true;
+        robot.classList.add("jump");
+        jumpSound.currentTime = 0;
+        jumpSound.play();
+        setTimeout(() => {
+            robot.classList.remove("jump");
+            isJumping = false;
+        }, 900);
+    }
+
+    function createObstacle() {
+        if (paused || gameOver) return;
+        const obstacle = document.createElement("div");
+        obstacle.classList.add("obstacle");
+        obstacle.style.left = "100%";
+        game.appendChild(obstacle);
+
+        let moveInterval = setInterval(() => {
+            if (gameOver || paused) return;
+            let obstacleLeft = parseInt(window.getComputedStyle(obstacle).getPropertyValue("left"));
+            let robotBottom = parseInt(window.getComputedStyle(robot).getPropertyValue("bottom"));
+
+            obstacle.style.left = obstacleLeft - speed + "px";
+            if (obstacleLeft < 90 && obstacleLeft > 40 && robotBottom < 60) {
+                endGame();
+            }
+            if (obstacleLeft < -40) {
+                clearInterval(moveInterval);
+                obstacle.remove();
+                score++;
+                scoreDisplay.textContent = "Score: " + score;
+            }
+        }, 20);
+
+        setTimeout(createObstacle, 2000 - Math.min(score * 30, 1500));
+    }
+
+    function startGame() {
+        if (!playerNameInput.value.trim()) {
+            alert("Please enter your name to start.");
+            return;
+        }
+        if (!started) {
+            started = true;
+            paused = false;
+            gameOver = false;
+            score = 0;
+            speed = 3;
+            scoreDisplay.textContent = "Score: " + score;
+            bgMusic.play();
+            createObstacle();
+        }
+    }
+
+    function togglePause() {
+        if (!started || gameOver) return;
+        paused = !paused;
+        paused ? bgMusic.pause() : bgMusic.play();
+    }
+
+    function restartGame() { location.reload(); }
+
+    function endGame() {
+        gameOver = true;
+        paused = true;
+        bgMusic.pause();
+        saveScore();
+        alert("Game Over! Final Score: " + score);
+        updateLeaderboard();
+    }
+
+    function saveScore() {
+        let name = playerNameInput.value.trim();
+        let leaderboard = JSON.parse(localStorage.getItem("leaderboard") || "[]");
+        leaderboard.push({ name, score });
+        leaderboard.sort((a, b) => b.score - a.score);
+        leaderboard = leaderboard.slice(0, 5);
+        localStorage.setItem("leaderboard", JSON.stringify(leaderboard));
+    }
+
+    function updateLeaderboard() {
+        let leaderboard = JSON.parse(localStorage.getItem("leaderboard") || "[]");
+        const list = document.getElementById("leaderboardList");
+        list.innerHTML = "";
+        leaderboard.forEach(entry => {
+            let li = document.createElement("li");
+            li.textContent = `${entry.name}: ${entry.score}`;
+            list.appendChild(li);
+        });
+    }
+
+    document.addEventListener("keydown", (e) => {
+        if (e.code === "Space" || e.code === "ArrowUp") jump();
+    });
+
+    updateLeaderboard();
+</script>
+</body>
+</html>
